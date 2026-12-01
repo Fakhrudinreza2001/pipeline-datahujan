@@ -1,0 +1,11 @@
+# Library Python yang dipasang seragam di container Airflow & JupyterLab.
+# Catatan: SQLAlchemy tidak dipatok versinya di sini karena Airflow 2.8
+# membutuhkan SQLAlchemy < 2.0 yang sudah terpasang bawaan di image-nya.
+
+requests
+pandas
+pyarrow
+psycopg2-binary
+google-cloud-bigquery
+db-dtypes
+python-dotenv

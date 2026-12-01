@@ -1,0 +1,41 @@
+# ============================================================================
+# KEAMANAN KREDENSIAL (WAJIB DI DATA ENGINEERING!)
+# Jangan pernah mengunggah password database atau kunci GCP ke GitHub publik!
+# ============================================================================
+.env
+.env.*
+!.env.example
+
+# Kunci Service Account Google Cloud / Kredensial
+config/*.json
+*service-account*.json
+*credentials*.json
+!config/.gitkeep
+
+# ============================================================================
+# DATA LOKAL & LOG AIRFLOW
+# ============================================================================
+logs/*
+!logs/.gitkeep
+
+data/*
+!data/.gitkeep
+
+# ============================================================================
+# PYTHON & JUPYTER
+# ============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+
+# ============================================================================
+# OS & EDITOR
+# ============================================================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

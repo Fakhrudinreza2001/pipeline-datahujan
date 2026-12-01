@@ -1,0 +1,171 @@
+# ============================================================================
+# Docker Compose - Project Pipeline Hujan
+# Port dirancang bebas bentrok dari project sebelumnya:
+#   - PostgreSQL  : 5434 -> 5432
+#   - Airflow Web : 8081 -> 8080
+#   - CloudBeaver : 8979 -> 8978
+#   - JupyterLab  : 8890 -> 8888
+# ============================================================================
+
+networks:
+  hujan_net:
+    driver: bridge
+
+volumes:
+  hujan_pgdata:
+  hujan_cloudbeaver_data:
+
+x-airflow-common:
+  &airflow-common
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  image: pipeline-hujan-airflow:latest
+  environment:
+    &airflow-common-env
+    TZ: Asia/Jakarta
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Jakarta
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-hujan_user}:${POSTGRES_PASSWORD:-hujan_pass123}@postgres:5432/${POSTGRES_AIRFLOW_DB:-airflow_meta}
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET_KEY:-pipeline_hujan_secret_key_2026}
+    PYTHONPATH: /opt/airflow
+    # Variabel koneksi database DWH untuk dipakai script Python ETL
+    DWH_DB_HOST: postgres
+    DWH_DB_PORT: "5432"
+    DWH_DB_NAME: ${POSTGRES_DWH_DB:-hujan_dwh}
+    DWH_DB_USER: ${POSTGRES_USER:-hujan_user}
+    DWH_DB_PASSWORD: ${POSTGRES_PASSWORD:-hujan_pass123}
+    # Variabel koneksi BigQuery (Hari Kamis)
+    GCP_PROJECT_ID: ${GCP_PROJECT_ID:-}
+    BQ_DATASET_GOLD: ${BQ_DATASET_GOLD:-dwh_hujan}
+    GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-/opt/airflow/config/gcp-service-account.json}
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./scripts:/opt/airflow/scripts
+    - ./logs:/opt/airflow/logs
+    - ./config:/opt/airflow/config
+    - ./data:/opt/airflow/data
+    - ./sql:/opt/airflow/sql
+  networks:
+    - hujan_net
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: hujan-postgres
+    environment:
+      TZ: Asia/Jakarta
+      POSTGRES_USER: ${POSTGRES_USER:-hujan_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hujan_pass123}
+      POSTGRES_DB: ${POSTGRES_AIRFLOW_DB:-airflow_meta}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - hujan_pgdata:/var/lib/postgresql/data
+      - ./sql/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hujan_user} -d ${POSTGRES_AIRFLOW_DB:-airflow_meta}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - hujan_net
+    restart: unless-stopped
+
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:latest
+    container_name: hujan-cloudbeaver
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${CLOUDBEAVER_PORT:-8979}:8978"
+    volumes:
+      - hujan_cloudbeaver_data:/opt/cloudbeaver/workspace
+    networks:
+      - hujan_net
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-common
+    container_name: hujan-airflow-init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_ADMIN_USER:-admin}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+      _AIRFLOW_WWW_USER_FIRSTNAME: Fakhrudin
+      _AIRFLOW_WWW_USER_LASTNAME: Reza
+      _AIRFLOW_WWW_USER_EMAIL: ${AIRFLOW_ADMIN_EMAIL:-admin@example.com}
+      _AIRFLOW_WWW_USER_ROLE: Admin
+    command: version
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: hujan-airflow-webserver
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    ports:
+      - "${AIRFLOW_PORT:-8081}:8080"
+    command: webserver
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: hujan-airflow-scheduler
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    command: scheduler
+    restart: unless-stopped
+
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile.jupyter
+    image: pipeline-hujan-jupyter:latest
+    container_name: hujan-jupyter
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${JUPYTER_PORT:-8890}:8888"
+    environment:
+      TZ: Asia/Jakarta
+      JUPYTER_ENABLE_LAB: "yes"
+      PYTHONPATH: /home/jovyan
+      DWH_DB_HOST: postgres
+      DWH_DB_PORT: "5432"
+      DWH_DB_NAME: ${POSTGRES_DWH_DB:-hujan_dwh}
+      DWH_DB_USER: ${POSTGRES_USER:-hujan_user}
+      DWH_DB_PASSWORD: ${POSTGRES_PASSWORD:-hujan_pass123}
+      GCP_PROJECT_ID: ${GCP_PROJECT_ID:-}
+      BQ_DATASET_GOLD: ${BQ_DATASET_GOLD:-dwh_hujan}
+      GOOGLE_APPLICATION_CREDENTIALS: /home/jovyan/config/gcp-service-account.json
+    command: start-notebook.sh --NotebookApp.token='' --NotebookApp.password='' --NotebookApp.allow_remote_access=True
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./scripts:/home/jovyan/scripts
+      - ./data:/home/jovyan/data
+      - ./config:/home/jovyan/config
+      - ./sql:/home/jovyan/sql
+    networks:
+      - hujan_net
+    restart: unless-stopped
