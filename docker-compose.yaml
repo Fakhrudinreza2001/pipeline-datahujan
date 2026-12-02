@@ -42,12 +42,12 @@ x-airflow-common:
     BQ_DATASET_GOLD: ${BQ_DATASET_GOLD:-dwh_hujan}
     GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-/opt/airflow/config/gcp-service-account.json}
   volumes:
-    - ./dags:/opt/airflow/dags
-    - ./scripts:/opt/airflow/scripts
-    - ./logs:/opt/airflow/logs
-    - ./config:/opt/airflow/config
-    - ./data:/opt/airflow/data
-    - ./sql:/opt/airflow/sql
+    - D:/pipeline-hujan/dags:/opt/airflow/dags
+    - D:/pipeline-hujan/scripts:/opt/airflow/scripts
+    - D:/pipeline-hujan/logs:/opt/airflow/logs
+    - D:/pipeline-hujan/config:/opt/airflow/config
+    - D:/pipeline-hujan/data:/opt/airflow/data
+    - D:/pipeline-hujan/sql:/opt/airflow/sql
   networks:
     - hujan_net
 
@@ -64,7 +64,7 @@ services:
       - "${POSTGRES_PORT:-5434}:5432"
     volumes:
       - hujan_pgdata:/var/lib/postgresql/data
-      - ./sql/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
+      - D:/pipeline-hujan/sql/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hujan_user} -d ${POSTGRES_AIRFLOW_DB:-airflow_meta}"]
       interval: 5s
@@ -161,11 +161,11 @@ services:
       GOOGLE_APPLICATION_CREDENTIALS: /home/jovyan/config/gcp-service-account.json
     command: start-notebook.sh --NotebookApp.token='' --NotebookApp.password='' --NotebookApp.allow_remote_access=True
     volumes:
-      - ./notebooks:/home/jovyan/work
-      - ./scripts:/home/jovyan/scripts
-      - ./data:/home/jovyan/data
-      - ./config:/home/jovyan/config
-      - ./sql:/home/jovyan/sql
+      - D:/pipeline-hujan/notebooks:/home/jovyan/work
+      - D:/pipeline-hujan/scripts:/home/jovyan/scripts
+      - D:/pipeline-hujan/data:/home/jovyan/data
+      - D:/pipeline-hujan/config:/home/jovyan/config
+      - D:/pipeline-hujan/sql:/home/jovyan/sql
     networks:
       - hujan_net
     restart: unless-stopped
