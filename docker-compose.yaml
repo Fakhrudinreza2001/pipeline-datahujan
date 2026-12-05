@@ -80,6 +80,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    environment:
+      CLOUDBEAVER_FORCE_HTTPS: "false"
     ports:
       - "${CLOUDBEAVER_PORT:-8979}:8978"
     volumes:
